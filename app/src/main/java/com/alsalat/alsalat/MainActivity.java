@@ -503,7 +503,7 @@ public class MainActivity extends Activity {
                     double mn=e.has("lon")?e.optDouble("lon"):center==null?Double.NaN:center.optDouble("lon");
                     if(Double.isNaN(ml)||Double.isNaN(mn)) continue;
                     e.put("_lat",ml); e.put("_lon",mn);
-                    e.put("_displayName",tags.optString("name",tags.optString("name:ar",tags.optString("name:en","مسجد أو جامع")));
+                    e.put("_displayName",tags.optString("name",tags.optString("name:ar",tags.optString("name:en","مسجد أو جامع"))));
                     float[] distance=new float[1]; Location.distanceBetween(lat,lon,ml,mn,distance); e.put("_distance",distance[0]); found.add(e);
                 }
                 Collections.sort(found,(x,y)->Double.compare(x.optDouble("_distance"),y.optDouble("_distance")));
