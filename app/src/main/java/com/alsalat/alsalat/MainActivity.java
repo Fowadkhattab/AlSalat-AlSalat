@@ -28,6 +28,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.hardware.GeomagneticField;
 import java.util.Calendar;
 import com.batoulapps.adhan.CalculationMethod;
 import com.batoulapps.adhan.CalculationParameters;
@@ -57,8 +58,6 @@ public class MainActivity extends Activity {
     private LinearLayout prayerList;
     private int selected = 0;
     private boolean locationAttempted = false;
-    private SensorManager sensorManager;
-    private SensorEventListener compassListener;
     private TextView compassValue;
 
     private static class Province {
@@ -170,6 +169,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        updateHomeDate();
         timerHandler.removeCallbacks(countdownTick);
         timerHandler.post(countdownTick);
     }
@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
                 float[] matrix=new float[9],orientation=new float[3];
                 SensorManager.getRotationMatrixFromVector(matrix,e.values);
                 SensorManager.getOrientation(matrix,orientation);
-                deviceAzimuth=(float)Math.toDegrees(orientation[0]);
+                deviceAzimuth=(float)Math.toDegrees(orientation[0]) + new GeomagneticField((float)provinces[selected].lat,(float)provinces[selected].lon,0,System.currentTimeMillis()).getDeclination();
                 if(qiblaCompass!=null)qiblaCompass.invalidate();
             }
             public void onAccuracyChanged(Sensor sensor,int accuracy){
