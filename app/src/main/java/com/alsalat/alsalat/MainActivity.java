@@ -148,14 +148,22 @@ public class MainActivity extends Activity {
                 }
             } catch(IOException ignored) {}
         }
-        if(found<0) found=nearestProvince(location.getLatitude(),location.getLongitude());
+        // لا نختار أقرب محافظة سورية إذا كان الهاتف خارج سوريا.
+        if(found<0) {
+            double lat=location.getLatitude(), lon=location.getLongitude();
+            boolean insideSyria=lat>=32.0 && lat<=37.5 && lon>=35.5 && lon<=42.5;
+            if(insideSyria) found=nearestProvince(lat,lon);
+        }
         final int index=found;
         runOnUiThread(()->{
             if(index>=0) {
                 selected=index; prefs.edit().putInt("province_index",selected).apply();
                 status.setText("تم تحديد المحافظة تلقائياً من موقعك");
                 renderTimes();
-            } else showProvincePicker();
+            } else {
+                status.setText("لم نتأكد أنك داخل سوريا؛ اختر محافظتك يدوياً");
+                showProvincePicker();
+            }
         });
     }
 
