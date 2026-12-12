@@ -19,7 +19,8 @@ jobs:
           mkdir -p app/src/main/res/raw
           download_convert() {
             local id="$1" file="$2" artist="$3"
-            curl -fL --retry 4 --retry-delay 2 -A "AlSalat-AlSalat Android app" "https://commons.wikimedia.org/wiki/Special:Redirect/file/$file" -o "/tmp/$id.source"
+            encoded=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))' "$file")
+            curl -fL --retry 4 --retry-delay 2 -A "AlSalat-AlSalat Android app" "https://commons.wikimedia.org/wiki/Special:Redirect/file/$encoded" -o "/tmp/$id.source"
             ffmpeg -y -i "/tmp/$id.source" -vn -ac 1 -ar 44100 -b:a 64k -metadata title="Adhan" -metadata artist="$artist" "app/src/main/res/raw/$id.mp3"
             test -s "app/src/main/res/raw/$id.mp3"
           }
