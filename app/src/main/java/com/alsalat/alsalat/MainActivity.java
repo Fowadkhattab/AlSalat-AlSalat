@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private final int green = Color.rgb(20, 91, 61);
     private static final int LOCATION_REQUEST = 41;
     private static final int MOSQUE_LOCATION_REQUEST = 42;
+    private static final int QIBLA_LOCATION_REQUEST = 43;
     private SharedPreferences prefs;
     private TextView cityLabel, status, nextPrayerLabel, countdownLabel, dateLabel;
     private QiblaCompassView qiblaCompass;
@@ -276,31 +277,46 @@ public class MainActivity extends Activity {
         return (Math.toDegrees(Math.atan2(Math.sin(dl),Math.cos(pl)*Math.tan(kl)-Math.sin(pl)*Math.cos(dl)))+360)%360;
     }
 
+
     private void showQibla() {
-        if(selected<0||selected>=provinces.length){showProvincePicker();return;}
-        activeQiblaBearing=qiblaBearing(provinces[selected].lat,provinces[selected].lon);
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
-        qiblaCompass=new QiblaCompassView(this);panel.addView(qiblaCompass,new LinearLayout.LayoutParams(-1,340));
-        TextView info=text("اتجاه القبلة "+Math.round(activeQiblaBearing)+"°",18,green,true);info.setGravity(Gravity.CENTER);panel.addView(info);
-        TextView tip=text("أمسك الهاتف أفقياً وابتعد عن المعادن. إذا كانت البوصلة غير دقيقة حرّك الهاتف بشكل رقم 8 للمعايرة.",13,Color.DKGRAY,false);tip.setGravity(Gravity.CENTER);panel.addView(tip);
-        new AlertDialog.Builder(this).setTitle("بوصلة القبلة").setView(panel).setPositiveButton("تم",null).show();
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED &&
+           checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},QIBLA_LOCATION_REQUEST);
+            return;
+        }
+        Location loc=getBestLocation();
+        if(loc!=null) showQiblaAt(loc.getLatitude(),loc.getLongitude());
+        else requestFreshLocation(location->showQiblaAt(location.getLatitude(),location.getLongitude()));
+    }
+    private void showQiblaAt(double latitude,double longitude) {
+        currentLat=latitude; currentLon=longitude;
+        activeQiblaBearing=qiblaBearing(latitude,longitude);
+        LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setGravity(Gravity.CENTER);
+        qiblaCompass=new QiblaCompassView(this);
+        panel.addView(qiblaCompass,new LinearLayout.LayoutParams(-1,340));
+        TextView info=text("اتجاه الكعبة المشرفة • "+Math.round(activeQiblaBearing)+"° من الشمال",18,green,true);
+        info.setGravity(Gravity.CENTER); panel.addView(info);
+        TextView tip=text("الرمز الأسود هو موقع الكعبة على البوصلة. وجّه رأس الهاتف حتى يستقر السهم الأحمر باتجاهها. أمسك الهاتف أفقياً وعاير البوصلة بعيداً عن المعادن.",14,Color.DKGRAY,false);
+        tip.setGravity(Gravity.CENTER); panel.addView(tip);
+        new AlertDialog.Builder(this).setTitle("بوصلة اتجاه الكعبة").setView(panel).setPositiveButton("تم",null).show();
         sensorManager=(SensorManager)getSystemService(Context.SENSOR_SERVICE);
         Sensor sensor=sensorManager==null?null:sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-        if(sensor==null){info.setText("لا يوجد حساس بوصلة في الجهاز؛ الاتجاه المحسوب "+Math.round(activeQiblaBearing)+"°");return;}
+        if(sensor==null) { info.setText("لا يحتوي الجهاز على حساس بوصلة. الاتجاه المحسوب: "+Math.round(activeQiblaBearing)+"°"); return; }
         compassListener=new SensorEventListener(){
             public void onSensorChanged(SensorEvent e){
                 float[] matrix=new float[9],orientation=new float[3];
                 SensorManager.getRotationMatrixFromVector(matrix,e.values);
                 SensorManager.getOrientation(matrix,orientation);
-                deviceAzimuth=(float)Math.toDegrees(orientation[0]) + new GeomagneticField((float)provinces[selected].lat,(float)provinces[selected].lon,0,System.currentTimeMillis()).getDeclination();
-                if(qiblaCompass!=null)qiblaCompass.invalidate();
+                deviceAzimuth=(float)Math.toDegrees(orientation[0])+new GeomagneticField((float)currentLat,(float)currentLon,0,System.currentTimeMillis()).getDeclination();
+                if(qiblaCompass!=null) qiblaCompass.invalidate();
             }
             public void onAccuracyChanged(Sensor sensor,int accuracy){
-                if(accuracy==SensorManager.SENSOR_STATUS_UNRELIABLE)info.setText("دقة البوصلة منخفضة؛ عاير الهاتف بعيداً عن المعادن.");
+                if(accuracy==SensorManager.SENSOR_STATUS_UNRELIABLE) info.setText("دقة البوصلة منخفضة؛ حرّك الهاتف بشكل رقم 8 للمعايرة.");
             }
         };
         sensorManager.registerListener(compassListener,sensor,SensorManager.SENSOR_DELAY_GAME);
     }
+
     private class QiblaCompassView extends View {
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         QiblaCompassView(Context c){super(c);}
@@ -551,6 +567,10 @@ public class MainActivity extends Activity {
         else if(requestCode==MOSQUE_LOCATION_REQUEST) {
             if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) findNearbyMosques();
             else Toast.makeText(this,"يلزم السماح بالموقع لتحديد أقرب مسجد",Toast.LENGTH_LONG).show();
+        }
+        else if(requestCode==QIBLA_LOCATION_REQUEST) {
+            if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) showQibla();
+            else Toast.makeText(this,"يلزم السماح بالموقع لتحديد اتجاه الكعبة",Toast.LENGTH_LONG).show();
         }
     }
 }
