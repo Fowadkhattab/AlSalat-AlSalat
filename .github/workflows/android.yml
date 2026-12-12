@@ -10,6 +10,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare licensed offline adhan audio
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          mkdir -p app/src/main/res/raw
+          curl -fL --retry 3 --retry-delay 2 \
+            -A "AlSalat-AlSalat Android app" \
+            "https://commons.wikimedia.org/wiki/Special:Redirect/file/%D8%A7%D8%B0%D8%A7%D9%86_%D8%AD%D8%B3%DB%8C%D9%86_%D8%B5%D8%A8%D8%AD%D8%AF%D9%84.webm" \
+            -o /tmp/hussein_sobhdel.webm
+          ffmpeg -y -i /tmp/hussein_sobhdel.webm -vn -ac 1 -ar 44100 -b:a 64k \
+            -metadata title="أذان الشيخ حسين صبحدل" \
+            -metadata artist="الشيخ حسين صبحدل" \
+            app/src/main/res/raw/hussein_sobhdel.mp3
+          test -s app/src/main/res/raw/hussein_sobhdel.mp3
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
