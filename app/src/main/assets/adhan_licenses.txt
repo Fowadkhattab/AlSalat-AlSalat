@@ -1,9 +1,37 @@
-تسجيل الأذان المضمّن:
-المؤذّن: الشيخ حسين صبحدل.
-المصدر: Wikimedia Commons — https://commons.wikimedia.org/wiki/File:اذان_حسین_صبحدل.webm
-الترخيص: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
-إذن صاحب الحقوق موثّق لدى Wikimedia VRT، رقم التذكرة: 2020110810007063.
-التعديل: استخراج المسار الصوتي من ملف WebM وتحويله إلى MP3 أحادي القناة بمعدل 64 kbps ليتناسب مع حجم التطبيق.
-رابط الترخيص: https://creativecommons.org/licenses/by-sa/4.0/
+تسجيلات الأذان المضمّنة داخل التطبيق (يتم تنزيلها أثناء البناء ثم تضمينها في APK لتعمل دون إنترنت):
 
-يُحمّل الملف الصوتي أثناء بناء APK ويُضمّن داخل موارد التطبيق؛ لا يحتاج التشغيل إلى اتصال بالإنترنت.
+1) الشيخ حسين صبحدل — ملف: اذان حسین صبحدل.webm
+المصدر: https://commons.wikimedia.org/wiki/File:اذان_حسین_صبحدل.webm
+الترخيص: CC BY-SA 4.0، مع إذن VRT موثق حسب صفحة الملف (2020110810007063).
+التعديل: استخراج الصوت وتحويله إلى MP3 أحادي 64 kbps.
+
+2) سعيد حاتم‌زاده ورمزيار — AzaanMaahur.ogg
+المصدر: https://commons.wikimedia.org/wiki/File:AzaanMaahur.ogg
+الترخيص: CC BY-SA 4.0. وصف صاحب التسجيل يفيد بأنه أدّاه بنفسه.
+التعديل: تحويل الصيغة إلى MP3 أحادي 64 kbps.
+
+3) مؤذّن غير مذكور الاسم — Beautiful adhan.ogg (رافع الملف Adam-synagda)
+المصدر: https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg
+الترخيص: CC0 1.0. اسم الرافع ليس اسماً موثقاً للمؤذّن.
+
+4) مؤذّن غير مذكور الاسم — Azan.ogg (رافع الملف Andrewler)
+المصدر: https://commons.wikimedia.org/wiki/File:Azan.ogg
+الترخيص: CC BY-SA 4.0. اسم الرافع ليس اسماً موثقاً للمؤذّن.
+
+5) مؤذّن غير مذكور الاسم — Adhan wiki.oga (رافع الملف Jarih)
+المصدر: https://commons.wikimedia.org/wiki/File:Adhan_wiki.oga
+الترخيص: CC BY-SA 2.5 أو أحد تراخيص CC BY-SA/GFDL المعروضة في صفحة الملف. اسم الرافع ليس اسماً موثقاً للمؤذّن.
+
+6) مؤذّن غير مذكور الاسم — Adhan.ogg (رافع الملف Aishatu98)
+المصدر: https://commons.wikimedia.org/wiki/File:Adhan.ogg
+الترخيص: CC0 1.0. اسم الرافع ليس اسماً موثقاً للمؤذّن.
+
+7) مؤذّن غير مذكور الاسم — Adhan in Istanbul.webm
+المصدر: https://commons.wikimedia.org/wiki/File:Adhan_in_Istanbul.webm
+الترخيص: CC0 1.0. تسجيل من إسطنبول؛ اسم المؤذّن غير موثق.
+
+8) مؤذّن غير مذكور الاسم — Adhan in Shalqar mosque.webm
+المصدر: https://commons.wikimedia.org/wiki/File:Adhan_in_Shalqar_mosque.webm
+الترخيص: CC BY-SA 4.0. تسجيل في مسجد ماتاي قوقان أولي بمدينة شالقار، كازاخستان؛ اسم المؤذّن غير موثق.
+
+جميع التسجيلات تُحوّل إلى MP3 أحادي 44.1 kHz بمعدل 64 kbps. يُحفظ هذا الملف للتوثيق، وتُذكر الروابط والتراخيص داخل التطبيق.
