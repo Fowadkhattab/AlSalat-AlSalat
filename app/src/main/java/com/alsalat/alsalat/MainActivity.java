@@ -21,6 +21,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -135,7 +136,11 @@ public class MainActivity extends Activity {
         nav.addView(navButton("التقويم", v -> showCalendar()), new LinearLayout.LayoutParams(0,58,1));
         root.addView(navButton("المساجد والجوامع القريبة",v->findNearbyMosques()),new LinearLayout.LayoutParams(-1,58));
         root.addView(nav);
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setSmoothScrollingEnabled(true);
+        scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
+        setContentView(scroll);
 
         if (selected >= 0 && selected < provinces.length) {
             renderTimes();
@@ -340,7 +345,12 @@ public class MainActivity extends Activity {
 
     private TextView text(String s,int size,int color,boolean bold) {
         TextView t=new TextView(this); t.setText(s); t.setTextSize(Math.max(size,16)); t.setTextColor(color==Color.GRAY?Color.DKGRAY:color); t.setIncludeFontPadding(true);
-        t.setGravity(Gravity.RIGHT); t.setPadding(0,8,0,8);
+        t.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        t.setPadding(0,10,0,10);
+        t.setIncludeFontPadding(true);
+        t.setLineSpacing(5f,1.08f);
+        t.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
+        t.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
         if(bold)t.setTypeface(null,1); return t;
     }
 
@@ -479,7 +489,8 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},MOSQUE_LOCATION_REQUEST); return;
         }
         Location loc=getBestLocation();
-        if(loc!=null) searchMosquesAt(loc); else requestFreshLocation(location->searchMosquesAt(location));
+        if(loc!=null && System.currentTimeMillis()-loc.getTime()<120000) searchMosquesAt(loc);
+        else requestFreshLocation(location->searchMosquesAt(location));
     }
     private void searchMosquesAt(Location location) {
         final double lat=location.getLatitude(), lon=location.getLongitude();
@@ -488,37 +499,66 @@ public class MainActivity extends Activity {
         new Thread(()->{
             HttpURLConnection connection=null;
             try {
-                String q="[out:json][timeout:25];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");node[\"building\"=\"mosque\"](around:10000,"+lat+","+lon+");way[\"building\"=\"mosque\"](around:10000,"+lat+","+lon+");relation[\"building\"=\"mosque\"](around:10000,"+lat+","+lon+"););out center tags;";
-                URL url=new URL("https://overpass-api.de/api/interpreter");
-                connection=(HttpURLConnection)url.openConnection(); connection.setRequestMethod("POST"); connection.setConnectTimeout(15000); connection.setReadTimeout(30000); connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
-                connection.setRequestProperty("User-Agent","AlSalat-AlSalat/1.0");
-                byte[] body=("data="+URLEncoder.encode(q,"UTF-8")).getBytes("UTF-8"); connection.getOutputStream().write(body);
-                if(connection.getResponseCode()!=200) throw new IOException("Overpass unavailable");
-                StringBuilder json=new StringBuilder(); java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream(),"UTF-8"));
-                String line; while((line=reader.readLine())!=null) json.append(line);
-                JSONArray elements=new JSONObject(json.toString()).optJSONArray("elements");
+                String q="[out:json][timeout:20];(node[\\"amenity\\"=\\"place_of_worship\\"][\\"religion\\"=\\"muslim\\"](around:15000,"+lat+","+lon+");way[\\"amenity\\"=\\"place_of_worship\\"][\\"religion\\"=\\"muslim\\"](around:15000,"+lat+","+lon+");relation[\\"amenity\\"=\\"place_of_worship\\"][\\"religion\\"=\\"muslim\\"](around:15000,"+lat+","+lon+");node[\\"building\\"=\\"mosque\\"](around:15000,"+lat+","+lon+");way[\\"building\\"=\\"mosque\\"](around:15000,"+lat+","+lon+");relation[\\"building\\"=\\"mosque\\"](around:15000,"+lat+","+lon+");node[\\"name\\"~\\"mosque|masjid|مسجد|جامع|cami\\",i](around:15000,"+lat+","+lon+");way[\\"name\\"~\\"mosque|masjid|مسجد|جامع|cami\\",i](around:15000,"+lat+","+lon+"););out center tags;";
+                String[] endpoints={"https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://overpass.private.coffee/api/interpreter"};
+                String response=null;
+                for(String endpoint:endpoints) {
+                    try {
+                        URL url=new URL(endpoint);
+                        connection=(HttpURLConnection)url.openConnection();
+                        connection.setRequestMethod("POST");
+                        connection.setConnectTimeout(10000);
+                        connection.setReadTimeout(18000);
+                        connection.setDoOutput(true);
+                        connection.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+                        connection.setRequestProperty("User-Agent","AlSalat-AlSalat/1.1 (Android)");
+                        byte[] body=("data="+URLEncoder.encode(q,"UTF-8")).getBytes("UTF-8");
+                        connection.getOutputStream().write(body);
+                        int code=connection.getResponseCode();
+                        if(code==200) {
+                            StringBuilder json=new StringBuilder();
+                            java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream(),"UTF-8"));
+                            String line; while((line=reader.readLine())!=null) json.append(line);
+                            response=json.toString();
+                            break;
+                        }
+                    } catch(Exception ignored) {
+                    } finally {
+                        if(connection!=null) { connection.disconnect(); connection=null; }
+                    }
+                }
+                if(response==null) throw new IOException("All map services unavailable");
+                JSONArray elements=new JSONObject(response).optJSONArray("elements");
                 ArrayList<JSONObject> found=new ArrayList<>();
                 if(elements!=null) for(int i=0;i<elements.length();i++) {
                     JSONObject e=elements.getJSONObject(i), tags=e.optJSONObject("tags"); if(tags==null) continue;
-                    String religion=tags.optString("religion",""), building=tags.optString("building","");
+                    String religion=tags.optString("religion","");
+                    String building=tags.optString("building","");
+                    String amenity=tags.optString("amenity","");
                     String rawName=tags.optString("name",tags.optString("name:ar",tags.optString("name:en","")));
                     String lowerName=rawName.toLowerCase(Locale.ROOT);
-                    boolean likelyMosque="muslim".equalsIgnoreCase(religion) || "mosque".equalsIgnoreCase(building) || lowerName.contains("مسجد") || lowerName.contains("جامع") || lowerName.contains("mosque") || lowerName.contains("masjid");
+                    boolean likelyMosque="muslim".equalsIgnoreCase(religion)
+                        || "mosque".equalsIgnoreCase(building)
+                        || ("place_of_worship".equalsIgnoreCase(amenity) && ("muslim".equalsIgnoreCase(religion) || lowerName.contains("مسجد") || lowerName.contains("جامع") || lowerName.contains("mosque") || lowerName.contains("masjid") || lowerName.contains("cami")))
+                        || lowerName.contains("مسجد") || lowerName.contains("جامع") || lowerName.contains("mosque") || lowerName.contains("masjid") || lowerName.contains("cami");
                     if(!likelyMosque) continue;
                     JSONObject center=e.optJSONObject("center");
                     double ml=e.has("lat")?e.optDouble("lat"):center==null?Double.NaN:center.optDouble("lat");
                     double mn=e.has("lon")?e.optDouble("lon"):center==null?Double.NaN:center.optDouble("lon");
                     if(Double.isNaN(ml)||Double.isNaN(mn)) continue;
                     e.put("_lat",ml); e.put("_lon",mn);
-                    e.put("_displayName",tags.optString("name",tags.optString("name:ar",tags.optString("name:en","مسجد أو جامع"))));
-                    float[] distance=new float[1]; Location.distanceBetween(lat,lon,ml,mn,distance); e.put("_distance",distance[0]); found.add(e);
+                    String display=tags.optString("name:ar",tags.optString("name",tags.optString("name:en","مسجد أو جامع")));
+                    e.put("_displayName",display);
+                    float[] distance=new float[1]; Location.distanceBetween(lat,lon,ml,mn,distance);
+                    e.put("_distance",distance[0]); found.add(e);
                 }
                 Collections.sort(found,(x,y)->Double.compare(x.optDouble("_distance"),y.optDouble("_distance")));
-                ArrayList<JSONObject> nearest=new ArrayList<>(found.subList(0,Math.min(30,found.size())));
+                ArrayList<JSONObject> nearest=new ArrayList<>(found.subList(0,Math.min(40,found.size())));
                 runOnUiThread(()->showMosqueResults(nearest));
             } catch(Exception e) {
-                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("تعذر تحميل المساجد").setMessage("تحقق من الإنترنت وحاول مجدداً. قد تكون خدمة الخرائط مشغولة.").setPositiveButton("حسناً",null).show());
+                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("تعذر تحميل المساجد")
+                    .setMessage("لم تستجب خدمات الخرائط الآن. تحقق من الإنترنت والموقع، ثم أعد المحاولة. وسّعنا البحث إلى 15 كم وجربنا أكثر من خادم.")
+                    .setPositiveButton("حسناً",null).show());
             } finally { if(connection!=null) connection.disconnect(); }
         }).start();
     }
