@@ -207,7 +207,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView navButton(String label, View.OnClickListener action) {
-        TextView b=text(label,18,Color.WHITE,true); b.setGravity(Gravity.CENTER);
+        TextView b=text(label,18,Color.WHITE,true); b.setTextSize(15); b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false); b.setLineSpacing(0f,1f); b.setPadding(12,6,12,6);
         b.setMinHeight(60); b.setBackgroundColor(green); b.setOnClickListener(action); return b;
     }
@@ -443,7 +443,8 @@ public class MainActivity extends Activity {
             p.setColor(green);canvas.drawCircle(x,y,8,p);canvas.restore();
             // The Kaaba marker is positioned on the compass rim at the Qibla bearing,
             // independently of the arrow, and remains upright.
-            double markerAngle=Math.toRadians(qiblaOnScreen);
+            // علامة الكعبة ثابتة على تدريج الشمال بحسب زاوية القبلة الحقيقية، ولا تتبع دوران الهاتف.
+            double markerAngle=Math.toRadians(activeQiblaBearing);
             float kaabaX=x+(float)Math.sin(markerAngle)*r*.88f;
             float kaabaY=y-(float)Math.cos(markerAngle)*r*.88f;
             p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);canvas.drawCircle(kaabaX,kaabaY,18,p);
