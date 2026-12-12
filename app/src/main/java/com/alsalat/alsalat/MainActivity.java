@@ -16,6 +16,9 @@ import android.os.Bundle;
 import android.os.Looper;
 import android.os.Handler;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -43,7 +46,12 @@ public class MainActivity extends Activity {
     private final int green = Color.rgb(20, 91, 61);
     private static final int LOCATION_REQUEST = 41;
     private SharedPreferences prefs;
-    private TextView cityLabel, status, nextPrayerLabel, countdownLabel;
+    private TextView cityLabel, status, nextPrayerLabel, countdownLabel, dateLabel;
+    private QiblaCompassView qiblaCompass;
+    private SensorManager sensorManager;
+    private SensorEventListener compassListener;
+    private float deviceAzimuth=0f;
+    private double activeQiblaBearing=0;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private final Runnable countdownTick = new Runnable() { public void run() { updateCountdown(); timerHandler.postDelayed(this, 1000); } };
     private LinearLayout prayerList;
@@ -87,6 +95,7 @@ public class MainActivity extends Activity {
         TextView title = text("الصلاة الصلاة",30,green,true);
         root.addView(title);
         root.addView(text("مواقيت الصلاة في سوريا",16,Color.DKGRAY,false));
+        dateLabel=text("",15,green,true); root.addView(dateLabel); updateHomeDate();
         cityLabel = text("",18,green,true);
         cityLabel.setPadding(0,24,0,12);
         cityLabel.setOnClickListener(v -> showProvincePicker());
@@ -194,23 +203,112 @@ public class MainActivity extends Activity {
         String[] a={"الشافعي","الحنفي"};
         new AlertDialog.Builder(this).setTitle("مذهب صلاة العصر").setSingleChoiceItems(a,prefs.getInt("madhab",0),(d,w)->{prefs.edit().putInt("madhab",w).apply();d.dismiss();renderTimes();}).setNegativeButton("إلغاء",null).show();
     }
-    private void showCalendar() {
-        java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("EEEE، d MMMM yyyy",new Locale("ar"));
-        android.icu.util.IslamicCalendar h=new android.icu.util.IslamicCalendar();
-        String[] months={"محرم","صفر","ربيع الأول","ربيع الآخر","جمادى الأولى","جمادى الآخرة","رجب","شعبان","رمضان","شوال","ذو القعدة","ذو الحجة"};
-        String hs=h.get(android.icu.util.Calendar.DAY_OF_MONTH)+" "+months[h.get(android.icu.util.Calendar.MONTH)]+" "+h.get(android.icu.util.Calendar.YEAR)+" هـ";
-        new AlertDialog.Builder(this).setTitle("التقويم الهجري والميلادي").setMessage("الميلادي\n"+f.format(new Date())+"\n\nالهجري\n"+hs).setPositiveButton("حسناً",null).show();
+
+    private void updateHomeDate() {
+        if(dateLabel==null)return;
+        String value="الميلادي: "+new SimpleDateFormat("EEEE، d MMMM yyyy",new Locale("ar")).format(new Date());
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.N) {
+            android.icu.util.IslamicCalendar h=new android.icu.util.IslamicCalendar();
+            h.setTimeInMillis(System.currentTimeMillis());
+            String[] m={"محرم","صفر","ربيع الأول","ربيع الآخر","جمادى الأولى","جمادى الآخرة","رجب","شعبان","رمضان","شوال","ذو القعدة","ذو الحجة"};
+            value+="\nالهجري: "+h.get(android.icu.util.Calendar.DAY_OF_MONTH)+" "+m[h.get(android.icu.util.Calendar.MONTH)]+" "+h.get(android.icu.util.Calendar.YEAR)+" هـ";
+        } else value+="\nالتقويم الهجري يتطلب Android 7 أو أحدث";
+        dateLabel.setText(value);
     }
+
+    private boolean hijriCalendarMode=false;
+    private android.icu.util.Calendar displayedMonth;
+    private void showCalendar() {
+        if(Build.VERSION.SDK_INT<Build.VERSION_CODES.N) {
+            new AlertDialog.Builder(this).setMessage("التقويم الشهري الهجري يحتاج Android 7 أو أحدث.").setPositiveButton("حسناً",null).show(); return;
+        }
+        hijriCalendarMode=false;
+        displayedMonth=new android.icu.util.GregorianCalendar();
+        displayedMonth.setTimeInMillis(System.currentTimeMillis());
+        LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(12,8,12,8);
+        TextView heading=text("",18,green,true); heading.setGravity(Gravity.CENTER);
+        LinearLayout controls=new LinearLayout(this); controls.setGravity(Gravity.CENTER);
+        TextView prev=navButton("‹",v->{displayedMonth.add(android.icu.util.Calendar.MONTH,-1);drawMonth(panel,heading);});
+        TextView toggle=navButton("هجري / ميلادي",v->{hijriCalendarMode=!hijriCalendarMode;displayedMonth=hijriCalendarMode?new android.icu.util.IslamicCalendar():new android.icu.util.GregorianCalendar();displayedMonth.setTimeInMillis(System.currentTimeMillis());drawMonth(panel,heading);});
+        TextView next=navButton("›",v->{displayedMonth.add(android.icu.util.Calendar.MONTH,1);drawMonth(panel,heading);});
+        controls.addView(prev,new LinearLayout.LayoutParams(0,46,1));
+        controls.addView(toggle,new LinearLayout.LayoutParams(0,46,2));
+        controls.addView(next,new LinearLayout.LayoutParams(0,46,1));
+        panel.addView(controls); panel.addView(heading); drawMonth(panel,heading);
+        new AlertDialog.Builder(this).setTitle("التقويم الشهري").setView(panel).setPositiveButton("إغلاق",null).show();
+    }
+    private void drawMonth(LinearLayout panel,TextView heading) {
+        if(panel.getChildCount()>2)panel.removeViews(2,panel.getChildCount()-2);
+        String[] hm={"محرم","صفر","ربيع الأول","ربيع الآخر","جمادى الأولى","جمادى الآخرة","رجب","شعبان","رمضان","شوال","ذو القعدة","ذو الحجة"};
+        String name=hijriCalendarMode?hm[displayedMonth.get(android.icu.util.Calendar.MONTH)]:new SimpleDateFormat("MMMM",new Locale("ar")).format(displayedMonth.getTime());
+        heading.setText(name+" "+displayedMonth.get(android.icu.util.Calendar.YEAR)+(hijriCalendarMode?" هـ":" م"));
+        String[] week={"س","ح","ن","ث","ر","خ","ج"};
+        LinearLayout labels=new LinearLayout(this);
+        for(String w:week){TextView t=text(w,14,green,true);t.setGravity(Gravity.CENTER);labels.addView(t,new LinearLayout.LayoutParams(0,34,1));}
+        panel.addView(labels);
+        android.icu.util.Calendar first=(android.icu.util.Calendar)displayedMonth.clone(); first.set(android.icu.util.Calendar.DAY_OF_MONTH,1);
+        int offset=(first.get(android.icu.util.Calendar.DAY_OF_WEEK)+5)%7;
+        int days=first.getActualMaximum(android.icu.util.Calendar.DAY_OF_MONTH), n=0;
+        LinearLayout grid=new LinearLayout(this);grid.setOrientation(LinearLayout.VERTICAL);
+        for(int r=0;r<6;r++){
+            LinearLayout row=new LinearLayout(this);
+            for(int c=0;c<7;c++){
+                int d=n-offset+1;TextView cell=text(d>0&&d<=days?String.valueOf(d):"",14,Color.DKGRAY,false);cell.setGravity(Gravity.CENTER);cell.setBackgroundColor(Color.WHITE);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,40,1);lp.setMargins(2,2,2,2);row.addView(cell,lp);n++;
+            }
+            grid.addView(row);
+        }
+        panel.addView(grid);
+        TextView note=text(hijriCalendarMode?"التاريخ الهجري":"التاريخ الميلادي",12,Color.GRAY,false);note.setGravity(Gravity.CENTER);panel.addView(note);
+    }
+
     private double qiblaBearing(double lat,double lon) {
         double kl=Math.toRadians(21.4225), pl=Math.toRadians(lat), dl=Math.toRadians(39.8262-lon);
         return (Math.toDegrees(Math.atan2(Math.sin(dl),Math.cos(pl)*Math.tan(kl)-Math.sin(pl)*Math.cos(dl)))+360)%360;
     }
+
     private void showQibla() {
-        if(selected<0 || selected>=provinces.length){showProvincePicker();return;}
-        double bearing=qiblaBearing(provinces[selected].lat,provinces[selected].lon);
-        compassValue=text(String.format(Locale.getDefault(),"اتجاه القبلة %.0f°",bearing),26,green,true);
-        compassValue.setGravity(Gravity.CENTER);
-        new AlertDialog.Builder(this).setTitle("اتجاه القبلة").setMessage("الاتجاه محسوب من المحافظة المختارة. البوصلة الحية ومعايرتها تحتاج اختباراً على الجهاز.").setView(compassValue).setPositiveButton("تم",null).show();
+        if(selected<0||selected>=provinces.length){showProvincePicker();return;}
+        activeQiblaBearing=qiblaBearing(provinces[selected].lat,provinces[selected].lon);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);
+        qiblaCompass=new QiblaCompassView(this);panel.addView(qiblaCompass,new LinearLayout.LayoutParams(-1,340));
+        TextView info=text("اتجاه القبلة "+Math.round(activeQiblaBearing)+"°",18,green,true);info.setGravity(Gravity.CENTER);panel.addView(info);
+        TextView tip=text("أمسك الهاتف أفقياً وابتعد عن المعادن. إذا كانت البوصلة غير دقيقة حرّك الهاتف بشكل رقم 8 للمعايرة.",13,Color.DKGRAY,false);tip.setGravity(Gravity.CENTER);panel.addView(tip);
+        new AlertDialog.Builder(this).setTitle("بوصلة القبلة").setView(panel).setPositiveButton("تم",null).show();
+        sensorManager=(SensorManager)getSystemService(Context.SENSOR_SERVICE);
+        Sensor sensor=sensorManager==null?null:sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if(sensor==null){info.setText("لا يوجد حساس بوصلة في الجهاز؛ الاتجاه المحسوب "+Math.round(activeQiblaBearing)+"°");return;}
+        compassListener=new SensorEventListener(){
+            public void onSensorChanged(SensorEvent e){
+                float[] matrix=new float[9],orientation=new float[3];
+                SensorManager.getRotationMatrixFromVector(matrix,e.values);
+                SensorManager.getOrientation(matrix,orientation);
+                deviceAzimuth=(float)Math.toDegrees(orientation[0]);
+                if(qiblaCompass!=null)qiblaCompass.invalidate();
+            }
+            public void onAccuracyChanged(Sensor sensor,int accuracy){
+                if(accuracy==SensorManager.SENSOR_STATUS_UNRELIABLE)info.setText("دقة البوصلة منخفضة؛ عاير الهاتف بعيداً عن المعادن.");
+            }
+        };
+        sensorManager.registerListener(compassListener,sensor,SensorManager.SENSOR_DELAY_GAME);
+    }
+    private class QiblaCompassView extends View {
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        QiblaCompassView(Context c){super(c);}
+        protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.38f;
+            p.setColor(green);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);canvas.drawCircle(x,y,r,p);
+            for(int i=0;i<36;i++){canvas.save();canvas.rotate(i*10,x,y);canvas.drawLine(x,y-r,x,y-r+(i%3==0?17:8),p);canvas.restore();}
+            p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(22);p.setColor(Color.DKGRAY);
+            canvas.drawText("ش",x,y-r-10,p);canvas.drawText("ج",x,y+r+27,p);canvas.drawText("غ",x-r-20,y+8,p);canvas.drawText("ق",x+r+20,y+8,p);
+            canvas.save();canvas.rotate((float)activeQiblaBearing-deviceAzimuth,x,y);
+            Path arrow=new Path();arrow.moveTo(x,y-r*.78f);arrow.lineTo(x-r*.14f,y+r*.18f);arrow.lineTo(x,y+r*.08f);arrow.lineTo(x+r*.14f,y+r*.18f);arrow.close();
+            p.setColor(Color.rgb(198,54,54));canvas.drawPath(arrow,p);p.setColor(green);canvas.drawCircle(x,y,8,p);canvas.restore();
+        }
+    }
+    @Override protected void onPause(){
+        if(sensorManager!=null&&compassListener!=null)sensorManager.unregisterListener(compassListener);
+        super.onPause();
     }
 
     private TextView text(String s,int size,int color,boolean bold) {
@@ -329,6 +427,7 @@ public class MainActivity extends Activity {
         if(selected<0 || selected>=provinces.length)return;
         Province province=provinces[selected];
         cityLabel.setText(province.name+" • سوريا  ⌄");
+        updateHomeDate();
         prayerList.removeAllViews();
         try {
             Coordinates c=new Coordinates(province.lat,province.lon);
