@@ -42,10 +42,17 @@ import java.util.Locale;
 import java.util.List;
 import java.util.ArrayList;
 import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.Collections;
 
 public class MainActivity extends Activity {
     private final int green = Color.rgb(20, 91, 61);
     private static final int LOCATION_REQUEST = 41;
+    private static final int MOSQUE_LOCATION_REQUEST = 42;
     private SharedPreferences prefs;
     private TextView cityLabel, status, nextPrayerLabel, countdownLabel, dateLabel;
     private QiblaCompassView qiblaCompass;
@@ -53,6 +60,7 @@ public class MainActivity extends Activity {
     private SensorEventListener compassListener;
     private float deviceAzimuth=0f;
     private double activeQiblaBearing=0;
+    private double currentLat=0,currentLon=0;
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private final Runnable countdownTick = new Runnable() { public void run() { updateCountdown(); timerHandler.postDelayed(this, 1000); } };
     private LinearLayout prayerList;
@@ -124,6 +132,7 @@ public class MainActivity extends Activity {
         nav.addView(navButton("الإعدادات", v -> showSettings()), new LinearLayout.LayoutParams(0,58,1));
         nav.addView(navButton("القبلة", v -> showQibla()), new LinearLayout.LayoutParams(0,58,1));
         nav.addView(navButton("التقويم", v -> showCalendar()), new LinearLayout.LayoutParams(0,58,1));
+        root.addView(navButton("المساجد والجوامع القريبة",v->findNearbyMosques()),new LinearLayout.LayoutParams(-1,58));
         root.addView(nav);
         setContentView(root);
 
@@ -312,7 +321,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView text(String s,int size,int color,boolean bold) {
-        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(Math.max(size,16)); t.setTextColor(color==Color.GRAY?Color.DKGRAY:color); t.setIncludeFontPadding(true);
         t.setGravity(Gravity.RIGHT); t.setPadding(0,8,0,8);
         if(bold)t.setTypeface(null,1); return t;
     }
