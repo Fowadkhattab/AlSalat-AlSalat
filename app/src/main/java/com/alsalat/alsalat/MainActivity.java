@@ -234,59 +234,67 @@ public class MainActivity extends Activity {
     }
 
     private void showMuezzinPicker() {
+        final String[] ids={"hussein_sobhdel","saeed_hatamzadeh","adam_synagda","andrewler","jarih","aishatu98","istanbul_adhan","shalqar_adhan"};
+        final String[] names={
+            "الشيخ حسين صبحدل — سوريا",
+            "سعيد حاتم‌زاده ورمزيار — تسجيل بصوته",
+            "مؤذّن غير مذكور الاسم — تسجيل Adam-synagda",
+            "مؤذّن غير مذكور الاسم — تسجيل Andrewler",
+            "مؤذّن غير مذكور الاسم — تسجيل Jarih",
+            "مؤذّن غير مذكور الاسم — تسجيل Aishatu98",
+            "مؤذّن غير مذكور الاسم — أذان من إسطنبول",
+            "مؤذّن غير مذكور الاسم — مسجد شالقار"
+        };
         String saved=prefs.getString("adhan_voice","hussein_sobhdel");
-        String[] choices={"الشيخ حسين صبحدل — أذان مرخّص ومضمّن داخل التطبيق","اختيار ملف أذان من الهاتف"};
-        int checked="custom".equals(saved)?1:0;
+        int checked=0;
+        for(int i=0;i<ids.length;i++) if(ids[i].equals(saved)) checked=i;
+        final int[] active={checked};
         new AlertDialog.Builder(this).setTitle("اختيار المؤذّن")
-            .setMessage("سيظهر اسم المؤذّن مع الصوت. التسجيل المضمّن يعمل دون إنترنت، ومصدره وترخيصه موضّحان داخل التطبيق.")
-            .setSingleChoiceItems(choices,checked,(dialog,which)->{
-                if(which==0) {
-                    prefs.edit().putString("adhan_voice","hussein_sobhdel").remove("adhan_uri").putString("adhan_name","الشيخ حسين صبحدل").apply();
-                    dialog.dismiss();
-                    Toast.makeText(this,"تم اختيار أذان الشيخ حسين صبحدل",Toast.LENGTH_SHORT).show();
-                    playSelectedAdhan();
-                } else {
-                    dialog.dismiss();
-                    Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    pick.addCategory(Intent.CATEGORY_OPENABLE);
-                    pick.setType("audio/*");
-                    pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                    startActivityForResult(pick,ADHAN_PICK_REQUEST);
-                }
-            }).setNeutralButton("معاينة الصوت",(dialog,which)->playSelectedAdhan())
+            .setMessage("اختر الصوت ثم اضغط معاينة. التسجيلات المضمّنة تعمل دون إنترنت. عند عدم توثيق اسم المؤذّن نوضح ذلك ولا ننسب الصوت لشخص آخر.")
+            .setSingleChoiceItems(names,checked,(dialog,which)->{
+                active[0]=which;
+                prefs.edit().putString("adhan_voice",ids[which]).putString("adhan_name",names[which]).remove("adhan_uri").apply();
+                Toast.makeText(this,"تم اختيار: "+names[which],Toast.LENGTH_SHORT).show();
+            })
+            .setPositiveButton("معاينة الصوت",(dialog,which)->playBundledAdhan(ids[active[0]],names[active[0]]))
+            .setNeutralButton("اختيار ملف من الهاتف",(dialog,which)->{
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("audio/*");
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                startActivityForResult(pick,ADHAN_PICK_REQUEST);
+            })
             .setNegativeButton("إغلاق",null).show();
     }
 
     private void playSelectedAdhan() {
-        try {
-            if(adhanPlayer!=null){adhanPlayer.release();adhanPlayer=null;}
-            String voice=prefs.getString("adhan_voice","hussein_sobhdel");
-            if(!"custom".equals(voice)) {
-                int resource=getResources().getIdentifier("hussein_sobhdel","raw",getPackageName());
-                if(resource==0) {
-                    Toast.makeText(this,"ملف أذان حسين صبحدل غير موجود في هذا البناء. أعد البناء عبر GitHub Actions.",Toast.LENGTH_LONG).show();
-                    return;
-                }
-                adhanPlayer=MediaPlayer.create(this,resource);
-                if(adhanPlayer==null) throw new IllegalStateException("Cannot create bundled adhan player");
-                adhanPlayer.setOnCompletionListener(player->{player.release();if(adhanPlayer==player)adhanPlayer=null;});
-                adhanPlayer.setOnErrorListener((player,what,extra)->{player.release();if(adhanPlayer==player)adhanPlayer=null;Toast.makeText(this,"تعذر تشغيل صوت الأذان",Toast.LENGTH_LONG).show();return true;});
-                adhanPlayer.start();
-                Toast.makeText(this,"يعمل الآن: الشيخ حسين صبحدل",Toast.LENGTH_SHORT).show();
-            } else {
+        String voice=prefs.getString("adhan_voice","hussein_sobhdel");
+        String name=prefs.getString("adhan_name","الشيخ حسين صبحدل — سوريا");
+        if("custom".equals(voice)) {
+            try {
+                if(adhanPlayer!=null){adhanPlayer.release();adhanPlayer=null;}
                 String selectedUri=prefs.getString("adhan_uri","");
-                if(selectedUri.isEmpty()) {
-                    Toast.makeText(this,"اختر ملف أذان أولاً",Toast.LENGTH_SHORT).show();
-                    return;
-                }
+                if(selectedUri.isEmpty()){Toast.makeText(this,"اختر ملف أذان أولاً",Toast.LENGTH_SHORT).show();return;}
                 adhanPlayer=new MediaPlayer();
                 adhanPlayer.setDataSource(this,Uri.parse(selectedUri));
                 adhanPlayer.setOnPreparedListener(player->player.start());
                 adhanPlayer.setOnCompletionListener(player->{player.release();if(adhanPlayer==player)adhanPlayer=null;});
-                adhanPlayer.setOnErrorListener((player,what,extra)->{player.release();if(adhanPlayer==player)adhanPlayer=null;Toast.makeText(this,"تعذر تشغيل ملف الأذان",Toast.LENGTH_LONG).show();return true;});
                 adhanPlayer.prepareAsync();
-                Toast.makeText(this,"جارٍ تجهيز معاينة الأذان…",Toast.LENGTH_SHORT).show();
-            }
+            } catch(Exception e){Toast.makeText(this,"تعذر تشغيل ملف الأذان",Toast.LENGTH_LONG).show();}
+        } else playBundledAdhan(voice,name);
+    }
+
+    private void playBundledAdhan(String voice,String name) {
+        try {
+            if(adhanPlayer!=null){adhanPlayer.release();adhanPlayer=null;}
+            int resource=getResources().getIdentifier(voice,"raw",getPackageName());
+            if(resource==0){Toast.makeText(this,"التسجيل غير موجود في هذا الإصدار. تحقق من نجاح البناء.",Toast.LENGTH_LONG).show();return;}
+            adhanPlayer=MediaPlayer.create(this,resource);
+            if(adhanPlayer==null)throw new IllegalStateException("MediaPlayer unavailable");
+            adhanPlayer.setOnCompletionListener(player->{player.release();if(adhanPlayer==player)adhanPlayer=null;});
+            adhanPlayer.setOnErrorListener((player,what,extra)->{player.release();if(adhanPlayer==player)adhanPlayer=null;Toast.makeText(this,"تعذر تشغيل الأذان",Toast.LENGTH_LONG).show();return true;});
+            adhanPlayer.start();
+            Toast.makeText(this,"يعمل الآن: "+name,Toast.LENGTH_LONG).show();
         } catch(Exception e) {
             if(adhanPlayer!=null){adhanPlayer.release();adhanPlayer=null;}
             Toast.makeText(this,"تعذر تشغيل صوت الأذان",Toast.LENGTH_LONG).show();
