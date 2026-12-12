@@ -201,14 +201,15 @@ public class MainActivity extends Activity {
 
     private void addHomeButton(LinearLayout parent,String label,View.OnClickListener action) {
         TextView button=navButton(label,action);
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,54);
-        params.setMargins(0,6,0,6);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,66);
+        params.setMargins(0,7,0,7);
         parent.addView(button,params);
     }
 
     private TextView navButton(String label, View.OnClickListener action) {
-        TextView b=text(label,15,Color.WHITE,true); b.setGravity(Gravity.CENTER);
-        b.setBackgroundColor(green); b.setOnClickListener(action); return b;
+        TextView b=text(label,18,Color.WHITE,true); b.setGravity(Gravity.CENTER);
+        b.setIncludeFontPadding(false); b.setLineSpacing(0f,1f); b.setPadding(12,6,12,6);
+        b.setMinHeight(60); b.setBackgroundColor(green); b.setOnClickListener(action); return b;
     }
     private void showSettings() {
         String[] items={"اختيار المحافظة","طريقة الحساب","مذهب العصر","تفضيل تنبيه الأذان","اختيار المؤذن"};
@@ -345,9 +346,9 @@ public class MainActivity extends Activity {
         TextView prev=navButton("‹",v->{displayedMonth.add(android.icu.util.Calendar.MONTH,-1);drawMonth(panel,heading);});
         TextView toggle=navButton("هجري / ميلادي",v->{hijriCalendarMode=!hijriCalendarMode;displayedMonth=hijriCalendarMode?new android.icu.util.IslamicCalendar():new android.icu.util.GregorianCalendar();displayedMonth.setTimeInMillis(System.currentTimeMillis());drawMonth(panel,heading);});
         TextView next=navButton("›",v->{displayedMonth.add(android.icu.util.Calendar.MONTH,1);drawMonth(panel,heading);});
-        controls.addView(prev,new LinearLayout.LayoutParams(0,46,1));
-        controls.addView(toggle,new LinearLayout.LayoutParams(0,46,2));
-        controls.addView(next,new LinearLayout.LayoutParams(0,46,1));
+        controls.addView(prev,new LinearLayout.LayoutParams(0,58,1));
+        controls.addView(toggle,new LinearLayout.LayoutParams(0,58,2));
+        controls.addView(next,new LinearLayout.LayoutParams(0,58,1));
         panel.addView(controls); panel.addView(heading); drawMonth(panel,heading);
         new AlertDialog.Builder(this).setTitle("التقويم الشهري").setView(panel).setPositiveButton("إغلاق",null).show();
     }
@@ -358,7 +359,7 @@ public class MainActivity extends Activity {
         heading.setText(name+" "+displayedMonth.get(android.icu.util.Calendar.YEAR)+(hijriCalendarMode?" هـ":" م"));
         String[] week={"س","ح","ن","ث","ر","خ","ج"};
         LinearLayout labels=new LinearLayout(this);
-        for(String w:week){TextView t=text(w,14,green,true);t.setGravity(Gravity.CENTER);labels.addView(t,new LinearLayout.LayoutParams(0,34,1));}
+        for(String w:week){TextView t=text(w,17,green,true);t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setPadding(0,2,0,2);labels.addView(t,new LinearLayout.LayoutParams(0,42,1));}
         panel.addView(labels);
         android.icu.util.Calendar first=(android.icu.util.Calendar)displayedMonth.clone(); first.set(android.icu.util.Calendar.DAY_OF_MONTH,1);
         int offset=(first.get(android.icu.util.Calendar.DAY_OF_WEEK)+5)%7;
@@ -367,10 +368,11 @@ public class MainActivity extends Activity {
         for(int r=0;r<6;r++){
             LinearLayout row=new LinearLayout(this);
             for(int c=0;c<7;c++){
-                int d=n-offset+1;TextView cell=text(d>0&&d<=days?String.valueOf(d):"",14,Color.DKGRAY,false);cell.setGravity(Gravity.CENTER);
-                cell.setBackgroundColor(Color.rgb(255,255,255));
+                int d=n-offset+1;TextView cell=text(d>0&&d<=days?String.valueOf(d):"",19,Color.rgb(35,45,38),true);cell.setGravity(Gravity.CENTER);
+                cell.setTextSize(19);cell.setIncludeFontPadding(false);cell.setLineSpacing(0f,1f);cell.setPadding(0,0,0,0);
+                cell.setMinHeight(50);cell.setBackgroundColor(Color.rgb(255,255,255));
                 cell.setElevation(1f);
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,42,1);lp.setMargins(2,2,2,2);row.addView(cell,lp);n++;
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,52,1);lp.setMargins(2,2,2,2);row.addView(cell,lp);n++;
             }
             grid.addView(row);
         }
@@ -434,11 +436,18 @@ public class MainActivity extends Activity {
             for(int i=0;i<36;i++){canvas.save();canvas.rotate(i*10,x,y);canvas.drawLine(x,y-r,x,y-r+(i%3==0?17:8),p);canvas.restore();}
             p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(22);p.setColor(Color.DKGRAY);
             canvas.drawText("ش",x,y-r-10,p);canvas.drawText("ج",x,y+r+27,p);canvas.drawText("غ",x-r-20,y+8,p);canvas.drawText("ق",x+r+20,y+8,p);
-            canvas.save();canvas.rotate((float)activeQiblaBearing-deviceAzimuth,x,y);
+            float qiblaOnScreen=(float)activeQiblaBearing-deviceAzimuth;
+            canvas.save();canvas.rotate(qiblaOnScreen,x,y);
             Path arrow=new Path();arrow.moveTo(x,y-r*.78f);arrow.lineTo(x-r*.14f,y+r*.18f);arrow.lineTo(x,y+r*.08f);arrow.lineTo(x+r*.14f,y+r*.18f);arrow.close();
             p.setColor(Color.rgb(198,54,54));canvas.drawPath(arrow,p);
-            drawKaaba(canvas,x,y-r*.57f,24);
             p.setColor(green);canvas.drawCircle(x,y,8,p);canvas.restore();
+            // The Kaaba marker is positioned on the compass rim at the Qibla bearing,
+            // independently of the arrow, and remains upright.
+            double markerAngle=Math.toRadians(qiblaOnScreen);
+            float kaabaX=x+(float)Math.sin(markerAngle)*r*.88f;
+            float kaabaY=y-(float)Math.cos(markerAngle)*r*.88f;
+            p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);canvas.drawCircle(kaabaX,kaabaY,18,p);
+            drawKaaba(canvas,kaabaX,kaabaY,23);
         }
         private void drawKaaba(Canvas canvas,float cx,float cy,float size) {
             float half=size*.5f, top=cy-half*.72f, bottom=cy+half*.72f;
