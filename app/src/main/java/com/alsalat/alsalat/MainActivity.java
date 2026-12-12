@@ -298,7 +298,9 @@ public class MainActivity extends Activity {
         info.setGravity(Gravity.CENTER); panel.addView(info);
         TextView tip=text("الرمز الأسود هو موقع الكعبة على البوصلة. وجّه رأس الهاتف حتى يستقر السهم الأحمر باتجاهها. أمسك الهاتف أفقياً وعاير البوصلة بعيداً عن المعادن.",14,Color.DKGRAY,false);
         tip.setGravity(Gravity.CENTER); panel.addView(tip);
-        new AlertDialog.Builder(this).setTitle("بوصلة اتجاه الكعبة").setView(panel).setPositiveButton("تم",null).show();
+        AlertDialog compassDialog=new AlertDialog.Builder(this).setTitle("بوصلة اتجاه الكعبة").setView(panel).setPositiveButton("تم",null).create();
+        compassDialog.setOnDismissListener(dialog->{ if(sensorManager!=null && compassListener!=null){sensorManager.unregisterListener(compassListener);compassListener=null;} qiblaCompass=null; });
+        compassDialog.show();
         sensorManager=(SensorManager)getSystemService(Context.SENSOR_SERVICE);
         Sensor sensor=sensorManager==null?null:sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         if(sensor==null) { info.setText("لا يحتوي الجهاز على حساس بوصلة. الاتجاه المحسوب: "+Math.round(activeQiblaBearing)+"°"); return; }
@@ -486,10 +488,11 @@ public class MainActivity extends Activity {
         new Thread(()->{
             HttpURLConnection connection=null;
             try {
-                String q="[out:json][timeout:25];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+"););out center tags;";
+                String q="[out:json][timeout:25];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");node[\"building\"=\"mosque\"](around:10000,"+lat+","+lon+");way[\"building\"=\"mosque\"](around:10000,"+lat+","+lon+");relation[\"building\"=\"mosque\"](around:10000,"+lat+","+lon+"););out center tags;";
                 URL url=new URL("https://overpass-api.de/api/interpreter");
                 connection=(HttpURLConnection)url.openConnection(); connection.setRequestMethod("POST"); connection.setConnectTimeout(15000); connection.setReadTimeout(30000); connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+                connection.setRequestProperty("User-Agent","AlSalat-AlSalat/1.0");
                 byte[] body=("data="+URLEncoder.encode(q,"UTF-8")).getBytes("UTF-8"); connection.getOutputStream().write(body);
                 if(connection.getResponseCode()!=200) throw new IOException("Overpass unavailable");
                 StringBuilder json=new StringBuilder(); java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream(),"UTF-8"));
@@ -498,6 +501,11 @@ public class MainActivity extends Activity {
                 ArrayList<JSONObject> found=new ArrayList<>();
                 if(elements!=null) for(int i=0;i<elements.length();i++) {
                     JSONObject e=elements.getJSONObject(i), tags=e.optJSONObject("tags"); if(tags==null) continue;
+                    String religion=tags.optString("religion",""), building=tags.optString("building","");
+                    String rawName=tags.optString("name",tags.optString("name:ar",tags.optString("name:en","")));
+                    String lowerName=rawName.toLowerCase(Locale.ROOT);
+                    boolean likelyMosque="muslim".equalsIgnoreCase(religion) || "mosque".equalsIgnoreCase(building) || lowerName.contains("مسجد") || lowerName.contains("جامع") || lowerName.contains("mosque") || lowerName.contains("masjid");
+                    if(!likelyMosque) continue;
                     JSONObject center=e.optJSONObject("center");
                     double ml=e.has("lat")?e.optDouble("lat"):center==null?Double.NaN:center.optDouble("lat");
                     double mn=e.has("lon")?e.optDouble("lon"):center==null?Double.NaN:center.optDouble("lon");
@@ -565,11 +573,11 @@ public class MainActivity extends Activity {
             else { status.setText("يمكنك اختيار المحافظة يدوياً"); showProvincePicker(); }
         }
         else if(requestCode==MOSQUE_LOCATION_REQUEST) {
-            if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) findNearbyMosques();
+            if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED) findNearbyMosques();
             else Toast.makeText(this,"يلزم السماح بالموقع لتحديد أقرب مسجد",Toast.LENGTH_LONG).show();
         }
         else if(requestCode==QIBLA_LOCATION_REQUEST) {
-            if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) showQibla();
+            if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED) showQibla();
             else Toast.makeText(this,"يلزم السماح بالموقع لتحديد اتجاه الكعبة",Toast.LENGTH_LONG).show();
         }
     }
