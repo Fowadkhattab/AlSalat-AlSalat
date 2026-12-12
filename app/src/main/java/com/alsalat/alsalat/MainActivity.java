@@ -25,6 +25,9 @@ import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.content.Intent;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -69,6 +72,8 @@ public class MainActivity extends Activity {
     private int selected = 0;
     private boolean locationAttempted = false;
     private TextView compassValue;
+    private MediaPlayer adhanPlayer;
+    private static final int ADHAN_PICK_REQUEST = 51;
 
     private static class Province {
         String name; double lat, lon;
@@ -129,12 +134,12 @@ public class MainActivity extends Activity {
         prayerList.setOrientation(LinearLayout.VERTICAL);
         root.addView(prayerList);
         LinearLayout nav = new LinearLayout(this);
-        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setOrientation(LinearLayout.VERTICAL);
         nav.setGravity(Gravity.CENTER);
-        nav.addView(navButton("الإعدادات", v -> showSettings()), new LinearLayout.LayoutParams(0,58,1));
-        nav.addView(navButton("القبلة", v -> showQibla()), new LinearLayout.LayoutParams(0,58,1));
-        nav.addView(navButton("التقويم", v -> showCalendar()), new LinearLayout.LayoutParams(0,58,1));
-        root.addView(navButton("المساجد والجوامع القريبة",v->findNearbyMosques()),new LinearLayout.LayoutParams(-1,58));
+        addHomeButton(nav,"الإعدادات",v->showSettings());
+        addHomeButton(nav,"اتجاه القبلة",v->showQibla());
+        addHomeButton(nav,"التقويم الشهري",v->showCalendar());
+        addHomeButton(nav,"المساجد والجوامع القريبة",v->findNearbyMosques());
         root.addView(nav);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -190,7 +195,15 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         timerHandler.removeCallbacks(countdownTick);
+        if(adhanPlayer!=null){adhanPlayer.release();adhanPlayer=null;}
         super.onDestroy();
+    }
+
+    private void addHomeButton(LinearLayout parent,String label,View.OnClickListener action) {
+        TextView button=navButton(label,action);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,54);
+        params.setMargins(0,6,0,6);
+        parent.addView(button,params);
     }
 
     private TextView navButton(String label, View.OnClickListener action) {
@@ -198,11 +211,12 @@ public class MainActivity extends Activity {
         b.setBackgroundColor(green); b.setOnClickListener(action); return b;
     }
     private void showSettings() {
-        String[] items={"اختيار المحافظة","طريقة الحساب","مذهب العصر","تفضيل تنبيه الأذان"};
+        String[] items={"اختيار المحافظة","طريقة الحساب","مذهب العصر","تفضيل تنبيه الأذان","اختيار المؤذن"};
         new AlertDialog.Builder(this).setTitle("الإعدادات").setItems(items,(d,w)->{
             if(w==0) showProvincePicker();
             else if(w==1) chooseCalculation();
             else if(w==2) chooseMadhab();
+            else if(w==4) showMuezzinPicker();
             else {
                 boolean on=prefs.getBoolean("azan_enabled",false);
                 prefs.edit().putBoolean("azan_enabled",!on).apply();
@@ -217,6 +231,60 @@ public class MainActivity extends Activity {
     private void chooseMadhab() {
         String[] a={"الشافعي","الحنفي"};
         new AlertDialog.Builder(this).setTitle("مذهب صلاة العصر").setSingleChoiceItems(a,prefs.getInt("madhab",0),(d,w)->{prefs.edit().putInt("madhab",w).apply();d.dismiss();renderTimes();}).setNegativeButton("إلغاء",null).show();
+    }
+
+    private void showMuezzinPicker() {
+        String saved=prefs.getString("adhan_uri","");
+        String[] choices={"الأذان الافتراضي المجاني","اختيار مؤذن أو ملف أذان من الهاتف"};
+        new AlertDialog.Builder(this).setTitle("اختيار صوت المؤذن")
+            .setSingleChoiceItems(choices,saved.isEmpty()?0:1,(dialog,which)->{
+                if(which==0) {
+                    prefs.edit().remove("adhan_uri").putString("adhan_name","الأذان الافتراضي").apply();
+                    dialog.dismiss();
+                    Toast.makeText(this,"تم اختيار الأذان الافتراضي",Toast.LENGTH_SHORT).show();
+                } else {
+                    dialog.dismiss();
+                    Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                    pick.setType("audio/*");
+                    pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    startActivityForResult(pick,ADHAN_PICK_REQUEST);
+                }
+            }).setNeutralButton("معاينة الصوت",(dialog,which)->playSelectedAdhan())
+            .setNegativeButton("إغلاق",null).show();
+    }
+
+    private void playSelectedAdhan() {
+        try {
+            if(adhanPlayer!=null){adhanPlayer.release();adhanPlayer=null;}
+            adhanPlayer=new MediaPlayer();
+            String selectedUri=prefs.getString("adhan_uri","");
+            if(selectedUri.isEmpty()) adhanPlayer.setDataSource("https://upload.wikimedia.org/wikipedia/commons/e/e7/Adhan.ogg");
+            else adhanPlayer.setDataSource(this,Uri.parse(selectedUri));
+            adhanPlayer.setOnPreparedListener(player->player.start());
+            adhanPlayer.setOnCompletionListener(player->{player.release();if(adhanPlayer==player)adhanPlayer=null;});
+            adhanPlayer.setOnErrorListener((player,what,extra)->{player.release();if(adhanPlayer==player)adhanPlayer=null;Toast.makeText(this,"تعذر تشغيل ملف الأذان",Toast.LENGTH_LONG).show();return true;});
+            adhanPlayer.prepareAsync();
+            Toast.makeText(this,"جارٍ تجهيز معاينة الأذان…",Toast.LENGTH_SHORT).show();
+        } catch(Exception e) {
+            if(adhanPlayer!=null){adhanPlayer.release();adhanPlayer=null;}
+            Toast.makeText(this,"تعذر تشغيل صوت الأذان",Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==ADHAN_PICK_REQUEST && resultCode==RESULT_OK && data!=null && data.getData()!=null) {
+            Uri uri=data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                prefs.edit().putString("adhan_uri",uri.toString()).putString("adhan_name","ملف المؤذن المختار").apply();
+                Toast.makeText(this,"تم حفظ صوت المؤذن. يمكنك معاينته من الإعدادات.",Toast.LENGTH_LONG).show();
+                playSelectedAdhan();
+            } catch(Exception e) {
+                Toast.makeText(this,"تعذر حفظ ملف الصوت المختار",Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void updateHomeDate() {
@@ -241,7 +309,9 @@ public class MainActivity extends Activity {
         displayedMonth=new android.icu.util.GregorianCalendar();
         displayedMonth.setTimeInMillis(System.currentTimeMillis());
         LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(12,8,12,8);
+        panel.setBackgroundColor(Color.rgb(244,248,243));
         TextView heading=text("",18,green,true); heading.setGravity(Gravity.CENTER);
+        heading.setBackgroundColor(Color.rgb(226,237,226));
         LinearLayout controls=new LinearLayout(this); controls.setGravity(Gravity.CENTER);
         TextView prev=navButton("‹",v->{displayedMonth.add(android.icu.util.Calendar.MONTH,-1);drawMonth(panel,heading);});
         TextView toggle=navButton("هجري / ميلادي",v->{hijriCalendarMode=!hijriCalendarMode;displayedMonth=hijriCalendarMode?new android.icu.util.IslamicCalendar():new android.icu.util.GregorianCalendar();displayedMonth.setTimeInMillis(System.currentTimeMillis());drawMonth(panel,heading);});
@@ -268,8 +338,10 @@ public class MainActivity extends Activity {
         for(int r=0;r<6;r++){
             LinearLayout row=new LinearLayout(this);
             for(int c=0;c<7;c++){
-                int d=n-offset+1;TextView cell=text(d>0&&d<=days?String.valueOf(d):"",14,Color.DKGRAY,false);cell.setGravity(Gravity.CENTER);cell.setBackgroundColor(Color.WHITE);
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,40,1);lp.setMargins(2,2,2,2);row.addView(cell,lp);n++;
+                int d=n-offset+1;TextView cell=text(d>0&&d<=days?String.valueOf(d):"",14,Color.DKGRAY,false);cell.setGravity(Gravity.CENTER);
+                cell.setBackgroundColor(Color.rgb(255,255,255));
+                cell.setElevation(1f);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,42,1);lp.setMargins(2,2,2,2);row.addView(cell,lp);n++;
             }
             grid.addView(row);
         }
@@ -335,7 +407,20 @@ public class MainActivity extends Activity {
             canvas.drawText("ش",x,y-r-10,p);canvas.drawText("ج",x,y+r+27,p);canvas.drawText("غ",x-r-20,y+8,p);canvas.drawText("ق",x+r+20,y+8,p);
             canvas.save();canvas.rotate((float)activeQiblaBearing-deviceAzimuth,x,y);
             Path arrow=new Path();arrow.moveTo(x,y-r*.78f);arrow.lineTo(x-r*.14f,y+r*.18f);arrow.lineTo(x,y+r*.08f);arrow.lineTo(x+r*.14f,y+r*.18f);arrow.close();
-            p.setColor(Color.rgb(198,54,54));canvas.drawPath(arrow,p);p.setColor(green);canvas.drawCircle(x,y,8,p);canvas.restore();
+            p.setColor(Color.rgb(198,54,54));canvas.drawPath(arrow,p);
+            drawKaaba(canvas,x,y-r*.57f,24);
+            p.setColor(green);canvas.drawCircle(x,y,8,p);canvas.restore();
+        }
+        private void drawKaaba(Canvas canvas,float cx,float cy,float size) {
+            float half=size*.5f, top=cy-half*.72f, bottom=cy+half*.72f;
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.rgb(28,28,28));
+            canvas.drawRect(cx-half,top,cx+half,bottom,p);
+            Path roof=new Path();roof.moveTo(cx-half,top);roof.lineTo(cx,top-half*.35f);roof.lineTo(cx+half,top);roof.close();
+            p.setColor(Color.rgb(48,48,48));canvas.drawPath(roof,p);
+            p.setColor(Color.rgb(218,180,76));canvas.drawRect(cx-half,bottom-size*.28f,cx+half,bottom-size*.13f,p);
+            p.setColor(Color.rgb(248,225,155));canvas.drawRect(cx-half,bottom-size*.28f,cx+half,bottom-size*.22f,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.2f);p.setColor(Color.WHITE);
+            canvas.drawRect(cx-half,top,cx+half,bottom,p);p.setStyle(Paint.Style.FILL);
         }
     }
     @Override protected void onPause(){
