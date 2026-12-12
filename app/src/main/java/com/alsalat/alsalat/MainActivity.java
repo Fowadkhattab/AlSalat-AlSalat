@@ -14,6 +14,7 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
+import android.os.Handler;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
@@ -42,7 +43,9 @@ public class MainActivity extends Activity {
     private final int green = Color.rgb(20, 91, 61);
     private static final int LOCATION_REQUEST = 41;
     private SharedPreferences prefs;
-    private TextView cityLabel, status;
+    private TextView cityLabel, status, nextPrayerLabel, countdownLabel;
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private final Runnable countdownTick = new Runnable() { public void run() { updateCountdown(); timerHandler.postDelayed(this, 1000); } };
     private LinearLayout prayerList;
     private int selected = 0;
     private boolean locationAttempted = false;
@@ -90,6 +93,20 @@ public class MainActivity extends Activity {
         root.addView(cityLabel);
         status = text("اضغط على اسم المحافظة لتغييره",14,Color.DKGRAY,false);
         root.addView(status);
+        LinearLayout nextCard = new LinearLayout(this);
+        nextCard.setOrientation(LinearLayout.VERTICAL);
+        nextCard.setGravity(Gravity.CENTER);
+        nextCard.setPadding(18,18,18,18);
+        nextCard.setBackgroundColor(Color.rgb(225,239,229));
+        nextPrayerLabel = text("الصلاة القادمة",18,green,true);
+        nextPrayerLabel.setGravity(Gravity.CENTER);
+        countdownLabel = text("--:--:--",32,green,true);
+        countdownLabel.setGravity(Gravity.CENTER);
+        nextCard.addView(nextPrayerLabel);
+        nextCard.addView(countdownLabel);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1,-2);
+        cardParams.setMargins(0,14,0,14);
+        root.addView(nextCard,cardParams);
         prayerList = new LinearLayout(this);
         prayerList.setOrientation(LinearLayout.VERTICAL);
         root.addView(prayerList);
@@ -110,6 +127,47 @@ public class MainActivity extends Activity {
         }
     }
 
+
+
+    private void updateCountdown() {
+        if (selected < 0 || selected >= provinces.length || countdownLabel == null) return;
+        try {
+            Province province = provinces[selected];
+            Coordinates c = new Coordinates(province.lat, province.lon);
+            int method = prefs.getInt("calc_method", 0);
+            CalculationMethod cm = method==1 ? CalculationMethod.UMM_AL_QURA : method==2 ? CalculationMethod.EGYPTIAN : method==3 ? CalculationMethod.KARACHI : CalculationMethod.MUSLIM_WORLD_LEAGUE;
+            CalculationParameters p = cm.getParameters();
+            p.madhab = prefs.getInt("madhab",0)==1 ? Madhab.HANAFI : Madhab.SHAFI;
+            Date now = new Date();
+            Calendar day = Calendar.getInstance();
+            PrayerTimes times = new PrayerTimes(c, DateComponents.from(day.getTime()), p);
+            String[] names = {"الفجر","الظهر","العصر","المغرب","العشاء"};
+            Date[] values = {times.fajr,times.dhuhr,times.asr,times.maghrib,times.isha};
+            Date target = null;
+            String targetName = "";
+            for (int i=0;i<values.length;i++) if (values[i].after(now)) { target=values[i]; targetName=names[i]; break; }
+            if (target == null) {
+                day.add(Calendar.DAY_OF_YEAR,1);
+                PrayerTimes tomorrow = new PrayerTimes(c, DateComponents.from(day.getTime()), p);
+                target = tomorrow.fajr;
+                targetName = "الفجر";
+            }
+            long seconds = Math.max(0,(target.getTime()-now.getTime())/1000);
+            long hours=seconds/3600, minutes=(seconds%3600)/60, secs=seconds%60;
+            nextPrayerLabel.setText("الصلاة القادمة: "+targetName+" • "+new SimpleDateFormat("hh:mm a",new Locale("ar")).format(target));
+            countdownLabel.setText(String.format(Locale.getDefault(),"%02d:%02d:%02d",hours,minutes,secs));
+        } catch (Exception ignored) {}
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        timerHandler.removeCallbacks(countdownTick);
+        timerHandler.post(countdownTick);
+    }
+    @Override protected void onDestroy() {
+        timerHandler.removeCallbacks(countdownTick);
+        super.onDestroy();
+    }
 
     private TextView navButton(String label, View.OnClickListener action) {
         TextView b=text(label,15,Color.WHITE,true); b.setGravity(Gravity.CENTER);
@@ -282,6 +340,7 @@ public class MainActivity extends Activity {
             String[] names={"الفجر","الشروق","الظهر","العصر","المغرب","العشاء"};
             Date[] values={times.fajr,times.sunrise,times.dhuhr,times.asr,times.maghrib,times.isha};
             SimpleDateFormat fmt=new SimpleDateFormat("hh:mm a",new Locale("ar"));
+            updateCountdown();
             for(int i=0;i<names.length;i++){
                 LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(18,12,18,12);
