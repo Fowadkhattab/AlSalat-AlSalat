@@ -20,6 +20,11 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import java.util.Calendar;
 import com.batoulapps.adhan.CalculationMethod;
 import com.batoulapps.adhan.CalculationParameters;
 import com.batoulapps.adhan.Coordinates;
@@ -41,6 +46,9 @@ public class MainActivity extends Activity {
     private LinearLayout prayerList;
     private int selected = 0;
     private boolean locationAttempted = false;
+    private SensorManager sensorManager;
+    private SensorEventListener compassListener;
+    private TextView compassValue;
 
     private static class Province {
         String name; double lat, lon;
@@ -85,6 +93,13 @@ public class MainActivity extends Activity {
         prayerList = new LinearLayout(this);
         prayerList.setOrientation(LinearLayout.VERTICAL);
         root.addView(prayerList);
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        nav.addView(navButton("الإعدادات", v -> showSettings()), new LinearLayout.LayoutParams(0,58,1));
+        nav.addView(navButton("القبلة", v -> showQibla()), new LinearLayout.LayoutParams(0,58,1));
+        nav.addView(navButton("التقويم", v -> showCalendar()), new LinearLayout.LayoutParams(0,58,1));
+        root.addView(nav);
         setContentView(root);
 
         if (selected >= 0 && selected < provinces.length) {
@@ -93,6 +108,51 @@ public class MainActivity extends Activity {
             cityLabel.setText("جارٍ تحديد المحافظة…");
             requestLocationOrChoose();
         }
+    }
+
+
+    private TextView navButton(String label, View.OnClickListener action) {
+        TextView b=text(label,15,Color.WHITE,true); b.setGravity(Gravity.CENTER);
+        b.setBackgroundColor(green); b.setOnClickListener(action); return b;
+    }
+    private void showSettings() {
+        String[] items={"اختيار المحافظة","طريقة الحساب","مذهب العصر","تفضيل تنبيه الأذان"};
+        new AlertDialog.Builder(this).setTitle("الإعدادات").setItems(items,(d,w)->{
+            if(w==0) showProvincePicker();
+            else if(w==1) chooseCalculation();
+            else if(w==2) chooseMadhab();
+            else {
+                boolean on=prefs.getBoolean("azan_enabled",false);
+                prefs.edit().putBoolean("azan_enabled",!on).apply();
+                new AlertDialog.Builder(this).setMessage(!on?"تم حفظ تفضيل التنبيه. جدولة الأذان الصوتي بالخلفية لم تكتمل بعد.":"تم إيقاف التفضيل").setPositiveButton("حسناً",null).show();
+            }
+        }).setNegativeButton("إغلاق",null).show();
+    }
+    private void chooseCalculation() {
+        String[] a={"رابطة العالم الإسلامي","أم القرى","الهيئة المصرية","كراتشي"};
+        new AlertDialog.Builder(this).setTitle("طريقة الحساب").setSingleChoiceItems(a,prefs.getInt("calc_method",0),(d,w)->{prefs.edit().putInt("calc_method",w).apply();d.dismiss();renderTimes();}).setNegativeButton("إلغاء",null).show();
+    }
+    private void chooseMadhab() {
+        String[] a={"الشافعي","الحنفي"};
+        new AlertDialog.Builder(this).setTitle("مذهب صلاة العصر").setSingleChoiceItems(a,prefs.getInt("madhab",0),(d,w)->{prefs.edit().putInt("madhab",w).apply();d.dismiss();renderTimes();}).setNegativeButton("إلغاء",null).show();
+    }
+    private void showCalendar() {
+        java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("EEEE، d MMMM yyyy",new Locale("ar"));
+        android.icu.util.IslamicCalendar h=new android.icu.util.IslamicCalendar();
+        String[] months={"محرم","صفر","ربيع الأول","ربيع الآخر","جمادى الأولى","جمادى الآخرة","رجب","شعبان","رمضان","شوال","ذو القعدة","ذو الحجة"};
+        String hs=h.get(android.icu.util.Calendar.DAY_OF_MONTH)+" "+months[h.get(android.icu.util.Calendar.MONTH)]+" "+h.get(android.icu.util.Calendar.YEAR)+" هـ";
+        new AlertDialog.Builder(this).setTitle("التقويم الهجري والميلادي").setMessage("الميلادي\n"+f.format(new Date())+"\n\nالهجري\n"+hs).setPositiveButton("حسناً",null).show();
+    }
+    private double qiblaBearing(double lat,double lon) {
+        double kl=Math.toRadians(21.4225), pl=Math.toRadians(lat), dl=Math.toRadians(39.8262-lon);
+        return (Math.toDegrees(Math.atan2(Math.sin(dl),Math.cos(pl)*Math.tan(kl)-Math.sin(pl)*Math.cos(dl)))+360)%360;
+    }
+    private void showQibla() {
+        if(selected<0 || selected>=provinces.length){showProvincePicker();return;}
+        double bearing=qiblaBearing(provinces[selected].lat,provinces[selected].lon);
+        compassValue=text(String.format(Locale.getDefault(),"اتجاه القبلة %.0f°",bearing),26,green,true);
+        compassValue.setGravity(Gravity.CENTER);
+        new AlertDialog.Builder(this).setTitle("اتجاه القبلة").setMessage("الاتجاه محسوب من المحافظة المختارة. البوصلة الحية ومعايرتها تحتاج اختباراً على الجهاز.").setView(compassValue).setPositiveButton("تم",null).show();
     }
 
     private TextView text(String s,int size,int color,boolean bold) {
@@ -214,8 +274,10 @@ public class MainActivity extends Activity {
         prayerList.removeAllViews();
         try {
             Coordinates c=new Coordinates(province.lat,province.lon);
-            CalculationParameters p=CalculationMethod.MUSLIM_WORLD_LEAGUE.getParameters();
-            p.fajrAngle=18.0; p.ishaAngle=17.0; p.madhab=Madhab.SHAFI;
+            int method=prefs.getInt("calc_method",0);
+            CalculationMethod cm=method==1?CalculationMethod.UMM_AL_QURA:method==2?CalculationMethod.EGYPTIAN:method==3?CalculationMethod.KARACHI:CalculationMethod.MUSLIM_WORLD_LEAGUE;
+            CalculationParameters p=cm.getParameters();
+            p.madhab=prefs.getInt("madhab",0)==1?Madhab.HANAFI:Madhab.SHAFI;
             PrayerTimes times=new PrayerTimes(c,DateComponents.from(new Date()),p);
             String[] names={"الفجر","الشروق","الظهر","العصر","المغرب","العشاء"};
             Date[] values={times.fajr,times.sunrise,times.dhuhr,times.asr,times.maghrib,times.isha};
