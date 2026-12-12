@@ -432,6 +432,86 @@ public class MainActivity extends Activity {
             }).setCancelable(false).show();
     }
 
+
+    private interface LocationReady { void onReady(Location location); }
+    private Location getBestLocation() {
+        try {
+            LocationManager lm=(LocationManager)getSystemService(Context.LOCATION_SERVICE);
+            Location best=null;
+            for(String provider:lm.getProviders(true)) { Location l=lm.getLastKnownLocation(provider); if(l!=null&&(best==null||l.getTime()>best.getTime())) best=l; }
+            return best;
+        } catch(Exception e) { return null; }
+    }
+    private void requestFreshLocation(LocationReady callback) {
+        try {
+            LocationManager lm=(LocationManager)getSystemService(Context.LOCATION_SERVICE);
+            String provider=lm.isProviderEnabled(LocationManager.GPS_PROVIDER)?LocationManager.GPS_PROVIDER:LocationManager.NETWORK_PROVIDER;
+            lm.requestSingleUpdate(provider,new LocationListener(){
+                public void onLocationChanged(Location location){callback.onReady(location);}
+                public void onProviderDisabled(String p){runOnUiThread(()->Toast.makeText(MainActivity.this,"فعّل خدمة الموقع وحاول مجدداً",Toast.LENGTH_LONG).show());}
+                public void onProviderEnabled(String p){}
+                public void onStatusChanged(String p,int st,Bundle b){}
+            },Looper.getMainLooper());
+            Toast.makeText(this,"جارٍ تحديد موقعك…",Toast.LENGTH_SHORT).show();
+        } catch(Exception e) { Toast.makeText(this,"تعذر تحديد الموقع. تحقق من تفعيل GPS.",Toast.LENGTH_LONG).show(); }
+    }
+    private void findNearbyMosques() {
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED &&
+           checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},MOSQUE_LOCATION_REQUEST); return;
+        }
+        Location loc=getBestLocation();
+        if(loc!=null) searchMosquesAt(loc); else requestFreshLocation(location->searchMosquesAt(location));
+    }
+    private void searchMosquesAt(Location location) {
+        final double lat=location.getLatitude(), lon=location.getLongitude();
+        currentLat=lat; currentLon=lon;
+        Toast.makeText(this,"نبحث عن المساجد القريبة…",Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            HttpURLConnection connection=null;
+            try {
+                String q="[out:json][timeout:25];(node[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");way[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+");relation[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:10000,"+lat+","+lon+"););out center tags;";
+                URL url=new URL("https://overpass-api.de/api/interpreter");
+                connection=(HttpURLConnection)url.openConnection(); connection.setRequestMethod("POST"); connection.setConnectTimeout(15000); connection.setReadTimeout(30000); connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+                byte[] body=("data="+URLEncoder.encode(q,"UTF-8")).getBytes("UTF-8"); connection.getOutputStream().write(body);
+                if(connection.getResponseCode()!=200) throw new IOException("Overpass unavailable");
+                StringBuilder json=new StringBuilder(); java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream(),"UTF-8"));
+                String line; while((line=reader.readLine())!=null) json.append(line);
+                JSONArray elements=new JSONObject(json.toString()).optJSONArray("elements");
+                ArrayList<JSONObject> found=new ArrayList<>();
+                if(elements!=null) for(int i=0;i<elements.length();i++) {
+                    JSONObject e=elements.getJSONObject(i), tags=e.optJSONObject("tags"); if(tags==null) continue;
+                    JSONObject center=e.optJSONObject("center");
+                    double ml=e.has("lat")?e.optDouble("lat"):center==null?Double.NaN:center.optDouble("lat");
+                    double mn=e.has("lon")?e.optDouble("lon"):center==null?Double.NaN:center.optDouble("lon");
+                    if(Double.isNaN(ml)||Double.isNaN(mn)) continue;
+                    e.put("_lat",ml); e.put("_lon",mn);
+                    e.put("_displayName",tags.optString("name",tags.optString("name:ar",tags.optString("name:en","مسجد أو جامع")));
+                    float[] distance=new float[1]; Location.distanceBetween(lat,lon,ml,mn,distance); e.put("_distance",distance[0]); found.add(e);
+                }
+                Collections.sort(found,(x,y)->Double.compare(x.optDouble("_distance"),y.optDouble("_distance")));
+                ArrayList<JSONObject> nearest=new ArrayList<>(found.subList(0,Math.min(30,found.size())));
+                runOnUiThread(()->showMosqueResults(nearest));
+            } catch(Exception e) {
+                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("تعذر تحميل المساجد").setMessage("تحقق من الإنترنت وحاول مجدداً. قد تكون خدمة الخرائط مشغولة.").setPositiveButton("حسناً",null).show());
+            } finally { if(connection!=null) connection.disconnect(); }
+        }).start();
+    }
+    private void showMosqueResults(ArrayList<JSONObject> mosques) {
+        if(mosques.isEmpty()) { new AlertDialog.Builder(this).setTitle("المساجد القريبة").setMessage("لم نعثر على مساجد مسجلة ضمن 10 كم. قد لا تكون بيانات المنطقة مكتملة.").setPositiveButton("حسناً",null).show(); return; }
+        String[] labels=new String[mosques.size()];
+        for(int i=0;i<mosques.size();i++) {
+            JSONObject mosque=mosques.get(i); double distance=mosque.optDouble("_distance");
+            labels[i]=(i==0?"★ الأقرب • ":"")+mosque.optString("_displayName")+" — "+(distance<1000?Math.round(distance)+" متر":String.format(Locale.getDefault(),"%.1f كم",distance/1000));
+        }
+        new AlertDialog.Builder(this).setTitle("أقرب المساجد والجوامع").setItems(labels,(dialog,which)->{
+            JSONObject mosque=mosques.get(which); double lat=mosque.optDouble("_lat"),lon=mosque.optDouble("_lon"); String name=mosque.optString("_displayName");
+            try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("geo:"+lat+","+lon+"?q="+lat+","+lon+"("+android.net.Uri.encode(name)+")"))); }
+            catch(Exception e) { Toast.makeText(this,"لا يوجد تطبيق خرائط مثبت",Toast.LENGTH_LONG).show(); }
+        }).setPositiveButton("إغلاق",null).show();
+    }
+
     private void renderTimes() {
         if(selected<0 || selected>=provinces.length)return;
         Province province=provinces[selected];
@@ -467,6 +547,10 @@ public class MainActivity extends Activity {
         if(requestCode==LOCATION_REQUEST) {
             if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) locateProvince();
             else { status.setText("يمكنك اختيار المحافظة يدوياً"); showProvincePicker(); }
+        }
+        else if(requestCode==MOSQUE_LOCATION_REQUEST) {
+            if(grantResults.length>0 && grantResults[0]==PackageManager.PERMISSION_GRANTED) findNearbyMosques();
+            else Toast.makeText(this,"يلزم السماح بالموقع لتحديد أقرب مسجد",Toast.LENGTH_LONG).show();
         }
     }
 }
