@@ -10,20 +10,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare licensed offline adhan audio
+      - name: Prepare licensed offline adhan recordings
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           mkdir -p app/src/main/res/raw
-          curl -fL --retry 3 --retry-delay 2 \
-            -A "AlSalat-AlSalat Android app" \
-            "https://commons.wikimedia.org/wiki/Special:Redirect/file/%D8%A7%D8%B0%D8%A7%D9%86_%D8%AD%D8%B3%DB%8C%D9%86_%D8%B5%D8%A8%D8%AD%D8%AF%D9%84.webm" \
-            -o /tmp/hussein_sobhdel.webm
-          ffmpeg -y -i /tmp/hussein_sobhdel.webm -vn -ac 1 -ar 44100 -b:a 64k \
-            -metadata title="أذان الشيخ حسين صبحدل" \
-            -metadata artist="الشيخ حسين صبحدل" \
-            app/src/main/res/raw/hussein_sobhdel.mp3
-          test -s app/src/main/res/raw/hussein_sobhdel.mp3
+          download_convert() {
+            local id="$1" file="$2" artist="$3"
+            curl -fL --retry 4 --retry-delay 2 -A "AlSalat-AlSalat Android app" "https://commons.wikimedia.org/wiki/Special:Redirect/file/$file" -o "/tmp/$id.source"
+            ffmpeg -y -i "/tmp/$id.source" -vn -ac 1 -ar 44100 -b:a 64k -metadata title="Adhan" -metadata artist="$artist" "app/src/main/res/raw/$id.mp3"
+            test -s "app/src/main/res/raw/$id.mp3"
+          }
+          download_convert "hussein_sobhdel" "اذان_حسین_صبحدل.webm" "الشيخ حسين صبحدل"
+          download_convert "saeed_hatamzadeh" "AzaanMaahur.ogg" "Saeed Hatamzadeh-Varmazyar"
+          download_convert "adam_synagda" "Beautiful_adhan.ogg" "Unknown muezzin; uploader Adam-synagda"
+          download_convert "andrewler" "Azan.ogg" "Unknown muezzin; uploader Andrewler"
+          download_convert "jarih" "Adhan_wiki.oga" "Unknown muezzin; uploader Jarih"
+          download_convert "aishatu98" "Adhan.ogg" "Unknown muezzin; uploader Aishatu98"
+          download_convert "istanbul_adhan" "Adhan_in_Istanbul.webm" "Unknown muezzin; Istanbul recording"
+          download_convert "shalqar_adhan" "Adhan_in_Shalqar_mosque.webm" "Unknown muezzin; Shalqar mosque recording"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
