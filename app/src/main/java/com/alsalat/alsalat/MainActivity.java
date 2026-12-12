@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24,28,24,24);
-        root.setBackgroundColor(Color.rgb(246,248,241));
+        root.setBackgroundResource(R.drawable.home_background);
 
         TextView title = text("الصلاة الصلاة",30,green,true);
         root.addView(title);
@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
         heading.setText(name+" "+displayedMonth.get(android.icu.util.Calendar.YEAR)+(hijriCalendarMode?" هـ":" م"));
         String[] week={"س","ح","ن","ث","ر","خ","ج"};
         LinearLayout labels=new LinearLayout(this);
-        for(String w:week){TextView t=text(w,17,green,true);t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setPadding(0,2,0,2);labels.addView(t,new LinearLayout.LayoutParams(0,42,1));}
+        for(String w:week){TextView t=text(w,15,green,true);t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setPadding(0,2,0,2);labels.addView(t,new LinearLayout.LayoutParams(0,42,1));}
         panel.addView(labels);
         android.icu.util.Calendar first=(android.icu.util.Calendar)displayedMonth.clone(); first.set(android.icu.util.Calendar.DAY_OF_MONTH,1);
         int offset=(first.get(android.icu.util.Calendar.DAY_OF_WEEK)+5)%7;
@@ -368,8 +368,8 @@ public class MainActivity extends Activity {
         for(int r=0;r<6;r++){
             LinearLayout row=new LinearLayout(this);
             for(int c=0;c<7;c++){
-                int d=n-offset+1;TextView cell=text(d>0&&d<=days?String.valueOf(d):"",19,Color.rgb(35,45,38),true);cell.setGravity(Gravity.CENTER);
-                cell.setTextSize(19);cell.setIncludeFontPadding(false);cell.setLineSpacing(0f,1f);cell.setPadding(0,0,0,0);
+                int d=n-offset+1;TextView cell=text(d>0&&d<=days?String.valueOf(d):"",17,Color.rgb(35,45,38),true);cell.setGravity(Gravity.CENTER);
+                cell.setTextSize(17);cell.setIncludeFontPadding(false);cell.setLineSpacing(0f,1f);cell.setPadding(0,0,0,0);
                 cell.setMinHeight(50);cell.setBackgroundColor(Color.rgb(255,255,255));
                 cell.setElevation(1f);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,52,1);lp.setMargins(2,2,2,2);row.addView(cell,lp);n++;
@@ -444,7 +444,7 @@ public class MainActivity extends Activity {
             // The Kaaba marker is positioned on the compass rim at the Qibla bearing,
             // independently of the arrow, and remains upright.
             // علامة الكعبة ثابتة على تدريج الشمال بحسب زاوية القبلة الحقيقية، ولا تتبع دوران الهاتف.
-            double markerAngle=Math.toRadians(activeQiblaBearing);
+            double markerAngle=Math.toRadians(activeQiblaBearing-deviceAzimuth);
             float kaabaX=x+(float)Math.sin(markerAngle)*r*.88f;
             float kaabaY=y-(float)Math.cos(markerAngle)*r*.88f;
             p.setColor(Color.WHITE);p.setStyle(Paint.Style.FILL);canvas.drawCircle(kaabaX,kaabaY,18,p);
